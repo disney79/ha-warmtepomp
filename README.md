@@ -21,8 +21,8 @@ Een slim huis, niet ingewikkeld. Of toch wel? 😄
 | Bestand | Wat is het? |
 |---|---|
 | [`automatisering.yaml`](automatisering.yaml) | Alleen de automatisering |
-| [`dashboard.yaml`](warmtepomp-dashboard/warmtepomp-dashboard/dashboard.yaml) | Het dashboard, met samenvatting in gewone taal, grafieken en gasverbruik |
-| [`warmtepomp.yaml`](warmtepomp-dashboard/warmtepomp-dashboard/packages/warmtepomp.yaml) | Package met dezelfde automatisering, plus de helpers voor de vakantiemodus |
+| [`dashboard.yaml`](warmtepomp-dashboard/dashboard.yaml) | Het dashboard, met samenvatting in gewone taal, grafieken en gasverbruik |
+| [`warmtepomp.yaml`](warmtepomp-dashboard/packages/warmtepomp.yaml) | Package met dezelfde automatisering, plus de helpers voor de vakantiemodus |
 
 ## 🧠 Hoe werkt het?
 
@@ -73,7 +73,7 @@ De vakantiemodus heeft de helpers uit de package nodig. Zonder die helpers doet 
 
 ### Optie 2: automatisering, vakantiemodus en dashboard
 
-Volg de stappen in de [README van het dashboard](warmtepomp-dashboard/warmtepomp-dashboard/README.md).
+Volg de stappen in de [README van het dashboard](warmtepomp-dashboard/README.md).
 
 ### Deze entiteiten vervang je
 
