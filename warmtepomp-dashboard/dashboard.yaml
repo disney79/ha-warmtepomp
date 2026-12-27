@@ -1,0 +1,355 @@
+# Dashboard "Verwarming" voor Home Assistant
+# Plakken via: nieuw dashboard > potlood > drie puntjes > Raw configuration editor
+# Vervang eerst de entiteiten door die van jezelf, zie README.md
+title: Warmtepomp
+views:
+  - title: Verwarming
+    path: warmtepomp
+    icon: mdi:heat-pump
+    type: sections
+    max_columns: 3
+    sections:
+      # ---------- Samenvatting ----------
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Samenvatting
+            icon: mdi:text-box-outline
+          - type: markdown
+            grid_options:
+              columns: full
+            content: |-
+              {%- set vv = state_attr('input_datetime.warmtepomp_vakantie_vertrek','timestamp') | float(0) -%}
+              {%- set vt = state_attr('input_datetime.warmtepomp_vakantie_thuiskomst','timestamp') | float(0) -%}
+              {%- set vtemp = states('input_number.warmtepomp_vakantie_temperatuur') | float(16) -%}
+              {%- set vs = vt - ([20 - vtemp, 0] | max) * states('input_number.warmtepomp_vakantie_opwarmtijd') | float(4) * 3600 -%}
+              {%- set nu = now().timestamp() -%}
+              {%- macro k(x, n=1) -%}{{ (('%.' ~ n ~ 'f') | format(x | float(0) + 0.00001)) | replace('.', ',') }}{%- endmacro -%}
+              {%- set r = namespace(l=[]) -%}
+              {%- set w = states('sensor.woonkamer_temperatuur') | float(-99) -%}
+              {%- set b = states('sensor.buitentemperatuur') | float(-99) -%}
+              {%- set doel = state_attr('climate.thermostaat', 'temperature') -%}
+              {%- if w == -99 -%}{%- set r.l = r.l + ['⚠️ **Binnen:** thermometer woonkamer niet bereikbaar'] -%}
+              {%- else -%}{%- set r.l = r.l + ['🌡️ **Binnen:** woonkamer ' ~ k(w) ~ ' °C, ' ~ ('te koud (onder 19,5 °C)' if w < 19.5 else 'te warm (boven 20,5 °C)' if w > 20.5 else 'binnen de band van 19,5–20,5 °C')] -%}{%- endif -%}
+              {%- set stand = ('thermostaat op ' ~ k(doel) ~ ' °C') if doel is not none else 'thermostaat niet bereikbaar' -%}
+              {%- set weer = '' if b == -99 else (' (1° lager door zacht weer, buiten ' if b >= 8 else ' (0,5° lager door mild weer, buiten ' if b >= 4 else ' (geen correctie, buiten ') ~ k(b) ~ ' °C)' -%}
+              {%- if not is_state('automation.warmtepomp_op_tibber_prijs', 'on') -%}{%- set r.l = r.l + ['⏸️ **Sturing:** Tibber-sturing staat uit, ' ~ stand] -%}
+              {%- elif is_state('input_boolean.warmtepomp_vakantie','on') and vv > 0 and vv <= nu < vs -%}{%- set r.l = r.l + ['🧳 **Sturing:** vakantie, ' ~ stand ~ ', opwarmen vanaf ' ~ vs | timestamp_custom('%d-%m %H:%M')] -%}
+              {%- elif w != -99 and w < 19.5 -%}{%- set r.l = r.l + ['⚠️ **Sturing:** vangnet actief, verwarming omhoog, ' ~ stand ~ weer] -%}
+              {%- elif w > 20.5 -%}{%- set r.l = r.l + ['🛑 **Sturing:** rem actief, verwarming omlaag, ' ~ stand ~ weer] -%}
+              {%- else -%}{%- set r.l = r.l + ['⚡ **Sturing:** stuurt op prijs, ' ~ stand ~ weer] -%}{%- endif -%}
+              {%- set c = 'sensor.mijn_huis_' -%}
+              {%- set prijs = states(c ~ 'current_electricity_price') -%}
+              {%- if is_number(prijs) -%}
+              {%- set niv = {'very_cheap':'heel goedkoop','cheap':'goedkoop','normal':'normaal','expensive':'duur','very_expensive':'heel duur'}.get(states(c ~ 'current_price_level'), '') -%}
+              {%- set wanneer = 'morgen' if is_number(states(c ~ 'tomorrow_s_lowest_price')) else 'vandaag' -%}
+              {%- set lo = c ~ ('tomorrow_s_' if wanneer == 'morgen' else 'today_s_') ~ 'lowest_price' -%}
+              {%- set tl = as_timestamp(state_attr(lo, 'timestamp'), 0) -%}
+              {%- set r.l = r.l + ['💶 **Stroom nu:** ' ~ k(prijs) ~ ' ct/kWh' ~ (', ' ~ niv if niv else '') ~ ('. Laagste punt ' ~ wanneer ~ (' om ' ~ tl | timestamp_custom('%H:%M') if tl else '') ~ ' (' ~ k(states(lo)) ~ ' ct)' if is_number(states(lo)) else '')] -%}
+              {%- endif -%}
+              {%- set d = states('sensor.verwarming_waterdruk') -%}
+              {%- if is_number(d) -%}{%- set r.l = r.l + ['💧 **Waterdruk:** ' ~ k(d) ~ ' bar' ~ (', aan de lage kant' if d | float <= 1.0 else '')] -%}{%- endif -%}
+              {{ r.l | join('\n\n') }}
+
+      # ---------- Nu, vakantie en afgelopen 24 uur ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Nu
+            icon: mdi:home-thermometer
+          - type: tile
+            entity: automation.warmtepomp_op_tibber_prijs
+            name: Tibber-sturing
+            icon: mdi:lightning-bolt
+            color: green
+            tap_action:
+              action: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.woonkamer_temperatuur
+            name: Woonkamer
+            icon: mdi:sofa
+            color: orange
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.familiekamer_temperatuur
+            name: Familiekamer
+            icon: mdi:television
+            color: amber
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.buitentemperatuur
+            name: Buiten
+            icon: mdi:weather-partly-cloudy
+            color: blue
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.huis_vermogen
+            name: Huis nu
+            icon: mdi:flash
+            color: purple
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: climate.thermostaat
+            name: Instelling nu
+            icon: mdi:thermostat
+            color: deep-orange
+            state_content: temperature
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.verwarming_waterdruk
+            name: Waterdruk
+            icon: mdi:gauge
+            color: cyan
+            grid_options:
+              columns: 6
+          - type: heading
+            heading: Vakantie
+            icon: mdi:bag-suitcase
+          - type: entities
+            grid_options:
+              columns: 12
+            entities:
+              - entity: input_boolean.warmtepomp_vakantie
+                name: Vakantiemodus
+              - entity: input_datetime.warmtepomp_vakantie_vertrek
+                name: Vertrek
+              - entity: input_datetime.warmtepomp_vakantie_thuiskomst
+                name: Thuiskomst
+              - entity: input_number.warmtepomp_vakantie_temperatuur
+                name: Temperatuur tijdens vakantie
+              - entity: input_number.warmtepomp_vakantie_opwarmtijd
+                name: Opwarmtijd per graad
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |-
+              {%- set vv = state_attr('input_datetime.warmtepomp_vakantie_vertrek','timestamp') | float(0) -%}
+              {%- set vt = state_attr('input_datetime.warmtepomp_vakantie_thuiskomst','timestamp') | float(0) -%}
+              {%- set vtemp = states('input_number.warmtepomp_vakantie_temperatuur') | float(16) -%}
+              {%- set vs = vt - ([20 - vtemp, 0] | max) * states('input_number.warmtepomp_vakantie_opwarmtijd') | float(4) * 3600 -%}
+              {%- set nu = now().timestamp() -%}
+              {%- set f = '%d-%m om %H:%M' -%}
+              {%- if not is_state('input_boolean.warmtepomp_vakantie','on') -%}Vakantiemodus staat uit. Vul de datums in en zet hem aan.
+              {%- elif vt <= vv -%}⚠️ Thuiskomst moet na vertrek liggen; er gebeurt nu niets.
+              {%- elif nu >= vt -%}Vakantie voorbij, de gewone sturing draait. Je kunt de schakelaar uitzetten.
+              {%- elif vs <= vv -%}⚠️ Te kort weg om te verlagen: opwarmen duurt langer dan de afwezigheid.
+              {%- elif nu < vv -%}Gepland: vanaf {{ vv | timestamp_custom(f) }} naar {{ vtemp }} °C, opwarmen vanaf {{ vs | timestamp_custom(f) }}.
+              {%- elif nu < vs -%}🧳 Verlaagd naar {{ vtemp }} °C. Opwarmen start {{ vs | timestamp_custom(f) }}.
+              {%- else -%}🔥 Aan het opwarmen voor thuiskomst op {{ vt | timestamp_custom(f) }}.
+              {%- endif -%}
+          - type: heading
+            heading: Afgelopen 24 uur
+            icon: mdi:chart-line
+          - type: custom:apexcharts-card
+            graph_span: 24h
+            header:
+              show: true
+              title: Temperaturen
+              show_states: true
+              colorize_states: true
+            apex_config:
+              legend:
+                show: false
+            series:
+              - entity: sensor.woonkamer_temperatuur
+                name: Woonkamer
+                color: "#ff9800"
+                stroke_width: 2
+                curve: smooth
+                group_by:
+                  func: avg
+                  duration: 10min
+              - entity: sensor.familiekamer_temperatuur
+                name: Familiekamer
+                color: "#ffc107"
+                stroke_width: 2
+                curve: smooth
+                group_by:
+                  func: avg
+                  duration: 10min
+              - entity: sensor.buitentemperatuur
+                name: Buiten
+                color: "#2196f3"
+                stroke_width: 2
+                curve: smooth
+                group_by:
+                  func: avg
+                  duration: 10min
+              - entity: climate.thermostaat
+                attribute: temperature
+                name: Instelling
+                color: "#9e9e9e"
+                stroke_width: 1
+                curve: stepline
+                fill_raw: last
+            grid_options:
+              columns: 12
+          - type: custom:apexcharts-card
+            graph_span: 24h
+            header:
+              show: true
+              title: Stroomverbruik huis
+              show_states: true
+              colorize_states: true
+            series:
+              - entity: sensor.huis_vermogen
+                name: Vermogen
+                type: area
+                color: "#7e57c2"
+                opacity: 0.3
+                stroke_width: 1.5
+                curve: smooth
+                group_by:
+                  func: avg
+                  duration: 5min
+            grid_options:
+              columns: 12
+
+      # ---------- Thermostaat en prijs ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Thermostaat en prijs
+            icon: mdi:heat-pump-outline
+          - type: thermostat
+            entity: climate.thermostaat
+            name: Thermostaat
+            grid_options:
+              columns: 12
+          - type: custom:apexcharts-card
+            header:
+              show: true
+              title: Instelling vs. stroomprijs
+              show_states: true
+              colorize_states: true
+            graph_span: 24h
+            span:
+              start: day
+            now:
+              show: true
+              label: Nu
+            yaxis:
+              - id: temp
+                min: 17.5
+                max: 22
+                decimals: 1
+              - id: prijs
+                opposite: true
+                decimals: 2
+            series:
+              - entity: sensor.stroomprijzen
+                name: Stroomprijs
+                yaxis_id: prijs
+                type: area
+                curve: stepline
+                color: "#f4b400"
+                opacity: 0.25
+                stroke_width: 1
+                show:
+                  in_header: false
+                data_generator: |
+                  return (entity.attributes.prices || []).map((p) => [new Date(p.time).getTime(), p.price]);
+              - entity: climate.thermostaat
+                attribute: temperature
+                name: Instelling
+                yaxis_id: temp
+                type: line
+                curve: stepline
+                color: "#e8710a"
+                stroke_width: 3
+                extend_to: now
+                fill_raw: last
+              - entity: sensor.woonkamer_temperatuur
+                name: Woonkamer
+                yaxis_id: temp
+                type: line
+                curve: smooth
+                color: "#1a73e8"
+                stroke_width: 2
+                group_by:
+                  func: avg
+                  duration: 10min
+            grid_options:
+              columns: 12
+          # Vul je eigen device_id in, of verwijder deze kaart
+          - type: custom:tibber-prices-chart-card
+            device_id: VUL_HIER_JE_DEVICE_ID_IN
+            grid_options:
+              columns: 12
+
+      # ---------- Gas ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gas
+            icon: mdi:fire
+          - type: custom:apexcharts-card
+            header:
+              show: true
+              title: Gasverbruik per dag
+              show_states: true
+              colorize_states: true
+            graph_span: 14d
+            span:
+              end: day
+            yaxis:
+              - min: 0
+                decimals: 1
+            series:
+              - entity: sensor.gasmeter
+                name: Gas vandaag
+                type: column
+                color: "#e67e22"
+                unit: m³
+                float_precision: 2
+                statistics:
+                  type: change
+                  period: day
+                  align: start
+              - entity: sensor.gasmeter
+                name: Kosten vandaag
+                unit: €
+                float_precision: 2
+                # Voorbeeldprijs per m³, pas aan naar je eigen tarief
+                transform: return x * 1.40;
+                statistics:
+                  type: change
+                  period: day
+                  align: start
+                show:
+                  in_chart: false
+            grid_options:
+              columns: 12
+          - type: custom:apexcharts-card
+            header:
+              show: true
+              title: Gasverbruik per uur – vandaag
+              show_states: true
+              colorize_states: true
+            graph_span: 24h
+            span:
+              start: day
+            yaxis:
+              - min: 0
+                decimals: 2
+            series:
+              - entity: sensor.gasmeter
+                name: Gas
+                type: column
+                color: "#e67e22"
+                unit: m³
+                float_precision: 2
+                statistics:
+                  type: change
+                  period: hour
+                  align: start
+            grid_options:
+              columns: 12
