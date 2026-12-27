@@ -6,8 +6,6 @@ Een slim huis, niet ingewikkeld. Of toch wel? 😄
 
 ## 🎬 Bekijk eerst de video
 
-[![Warmtepomp slim regelen met Home Assistant en... een curve?](https://img.youtube.com/vi/ldzGzlFKWRE/maxresdefault.jpg)](https://youtu.be/ldzGzlFKWRE)
-
 **[▶️ Warmtepomp slim regelen met Home Assistant en... een curve?](https://youtu.be/ldzGzlFKWRE)**
 
 | Direct naar | |
